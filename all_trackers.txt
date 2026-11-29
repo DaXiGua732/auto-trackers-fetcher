@@ -5,7 +5,6 @@ http://207.241.231.226:6969/announce
 http://bt1.archive.org:6969/announce
 http://bt2.archive.org:6969/announce
 http://nyaa.tracker.wf:7777/announce
-http://open.tracker.cl:1337/announce
 http://opentracker.lain.moscow:6969/announce
 http://retracker01-msk-virt.corbina.net:80/announce
 http://t.overflow.biz:6969/announce
@@ -67,6 +66,7 @@ udp://ns575949.ip-51-222-82.net:6969/announce
 udp://open.demonii.com:1337/announce
 udp://open.ftorrent.com:443/announce
 udp://open.stealth.si:80/announce
+udp://open.tracker.cl:1337/announce
 udp://open.tracker.ink:6969/announce
 udp://opentor.org:2710/announce
 udp://opentracker.lain.moscow:6969/announce
@@ -81,6 +81,7 @@ udp://t.overflow.biz:6969/announce
 udp://t1.itrus.su:1212/announce
 udp://t2.itrus.su:1212/announce
 udp://torrent.tracker.durukanbal.com:6969/announce
+udp://tr3.ysagin.top:2715/announce
 udp://tr4ck3r.duckdns.org:6969/announce
 udp://tracker-udp.gbitt.info:80/announce
 udp://tracker.004430.xyz:1337/announce

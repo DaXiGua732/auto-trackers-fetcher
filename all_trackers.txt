@@ -1,11 +1,12 @@
 http://004430.xyz:80/announce
 http://1337.abcvg.info:80/announce
 http://207.241.226.111:6969/announce
+http://207.241.231.226:6969/announce
 http://bt1.archive.org:6969/announce
+http://bt2.archive.org:6969/announce
 http://nyaa.tracker.wf:7777/announce
 http://open.tracker.cl:1337/announce
 http://opentracker.lain.moscow:6969/announce
-http://retracker01-msk-virt.corbina.net:80/announce
 http://t.overflow.biz:6969/announce
 http://torrentsmd.com:8080/announce
 http://tr.nyacat.pw:80/announce
@@ -31,6 +32,7 @@ https://ht.therarbg.to:443/announce
 https://t.213891.xyz:443/announce
 https://t1.hloli.org:443/announce
 https://tr.nyacat.pw:443/announce
+https://track3r.site:443/announce
 https://tracker.7471.top:443/announce
 https://tracker.aburaya.live:443/announce
 https://tracker.augrains.com:443/announce

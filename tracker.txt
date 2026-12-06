@@ -40,6 +40,7 @@ udp://opentor.org:2710/announce
 udp://p4p.arenabg.com:1337/announce
 udp://retracker.hotplug.ru:2710/announce
 udp://stairs.lat:6969/announce
+udp://su-data.com:6969/announce
 udp://t.overflow.biz:6969/announce
 udp://t1.itrus.su:1212/announce
 udp://t2.itrus.su:1212/announce

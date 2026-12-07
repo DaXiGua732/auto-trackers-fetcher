@@ -33,6 +33,7 @@ https://1337.abcvg.info:443/announce
 https://ht.therarbg.to:443/announce
 https://t.213891.xyz:443/announce
 https://tr.nyacat.pw:443/announce
+https://track3r.site:443/announce
 https://tracker.7471.top:443/announce
 https://tracker.aburaya.live:443/announce
 https://tracker.augrains.com:443/announce
@@ -59,6 +60,7 @@ udp://discover.curiousfacts.blog:6969/announce
 udp://evan.im:6969/announce
 udp://exodus.desync.com:6969/announce
 udp://explodie.org:6969/announce
+udp://hidden.torrentonline.cc:42069/announce
 udp://ipv4announce.sktorrent.eu:6969/announce
 udp://ipv6.govt.hu:6969/announce
 udp://kolankoalastree.newtrackon.co.nz:1337/announce
@@ -83,6 +85,8 @@ udp://t.overflow.biz:6969/announce
 udp://t1.itrus.su:1212/announce
 udp://t2.itrus.su:1212/announce
 udp://torrent.tracker.durukanbal.com:6969/announce
+udp://tr.btube3.com:2010/announce
+udp://tr3.ysagin.top:2715/announce
 udp://tr4ck3r.duckdns.org:6969/announce
 udp://tracker-udp.gbitt.info:80/announce
 udp://tracker.004430.xyz:1337/announce

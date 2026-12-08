@@ -7,7 +7,6 @@ http://bt2.archive.org:6969/announce
 http://nyaa.tracker.wf:7777/announce
 http://open.tracker.cl:1337/announce
 http://opentracker.lain.moscow:6969/announce
-http://retracker01-msk-virt.corbina.net:80/announce
 http://static.nyap2p.com:8080/announce
 http://t.overflow.biz:6969/announce
 http://torrentsmd.com:8080/announce
@@ -29,7 +28,6 @@ http://tracker2.dler.org:80/announce
 http://tracker3.itzmx.com:6961/announce
 https://004430.xyz:443/announce
 https://1.tracker.eu.org:443/announce
-https://1337.abcvg.info:443/announce
 https://ht.therarbg.to:443/announce
 https://t.213891.xyz:443/announce
 https://t1.hloli.org:443/announce
@@ -46,7 +44,6 @@ https://tracker.pmman.tech:443/announce
 https://tracker.qingwapt.org:443/announce
 https://tracker.vectahosting.eu:443/announce
 https://tracker.yume-hatsuyuki.moe:443/announce
-https://tracker.zhuqiy.com:443/announce
 https://tycho.sytes.net:443/announce
 udp://52.58.128.163:6969/announce
 udp://93.158.213.92:6969/announce
@@ -77,7 +74,6 @@ udp://opentracker.lain.moscow:6969/announce
 udp://opentracker2.lain.moscow:6969/announce
 udp://p4p.arenabg.com:1337/announce
 udp://retracker.hotplug.ru:2710/announce
-udp://retracker01-msk-virt.corbina.net:80/announce
 udp://seedpeer.net:6969/announce
 udp://stairs.lat:6969/announce
 udp://su-data.com:6969/announce

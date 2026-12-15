@@ -15,6 +15,7 @@ https://004430.xyz:443/announce
 https://1.tracker.eu.org:443/announce
 https://1337.abcvg.info:443/announce
 https://t.213891.xyz:443/announce
+https://track3r.site:443/announce
 https://tracker.7471.top:443/announce
 https://tracker.aburaya.live:443/announce
 https://tracker.augrains.com:443/announce
@@ -60,6 +61,7 @@ udp://tracker.dler.com:6969/announce
 udp://tracker.ducks.party:1984/announce
 udp://tracker.edkj.club:6969/announce
 udp://tracker.evergarden.uk:1914/announce
+udp://tracker.fastpeer.top:6969/announce
 udp://tracker.ilibr.org:6969/announce
 udp://tracker.ixuexi.click:6969/announce
 udp://tracker.nyaa.net:6969/announce
@@ -78,4 +80,5 @@ udp://tracker.transfur.org:6969/announce
 udp://tracker.tryhackx.org:6969/announce
 udp://tracker.wildkat.net:6969/announce
 udp://tracker.willy.pro:6969/announce
+udp://tracker2.dler.org:80/announce
 udp://v2.iperson.xyz:6969/announce

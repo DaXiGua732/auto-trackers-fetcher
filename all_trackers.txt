@@ -30,7 +30,6 @@ http://tracker3.itzmx.com:6961/announce
 https://004430.xyz:443/announce
 https://1.tracker.eu.org:443/announce
 https://1337.abcvg.info:443/announce
-https://edgev.duckdns.org:443/announce
 https://ht.therarbg.to:443/announce
 https://t.213891.xyz:443/announce
 https://t1.hloli.org:443/announce
@@ -49,6 +48,7 @@ https://tracker.qingwapt.org:443/announce
 https://tracker.vectahosting.eu:443/announce
 https://tracker.yume-hatsuyuki.moe:443/announce
 https://tracker.zhuqiy.com:443/announce
+https://tycho.sytes.net:443/announce
 udp://52.58.128.163:6969/announce
 udp://93.158.213.92:6969/announce
 udp://[2a03:7220:8083:cd00::1]:451/announce

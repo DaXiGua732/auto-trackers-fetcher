@@ -41,7 +41,6 @@ https://tracker.augrains.com:443/announce
 https://tracker.foreverpirates.co:443/announce
 https://tracker.gcrenwp.top:443/announce
 https://tracker.jdx3.org:443/announce
-https://tracker.linvk.com:443/announce
 https://tracker.nekomi.cn:443/announce
 https://tracker.pmman.tech:443/announce
 https://tracker.qingwapt.org:443/announce

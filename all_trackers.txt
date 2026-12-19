@@ -30,6 +30,7 @@ http://tracker3.itzmx.com:6961/announce
 https://004430.xyz:443/announce
 https://1.tracker.eu.org:443/announce
 https://1337.abcvg.info:443/announce
+https://edgev.duckdns.org:443/announce
 https://ht.therarbg.to:443/announce
 https://t.213891.xyz:443/announce
 https://t1.hloli.org:443/announce

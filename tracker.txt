@@ -1,3 +1,4 @@
+http://1337.abcvg.info:80/announce
 http://bt1.archive.org:6969/announce
 http://bt2.archive.org:6969/announce
 http://nyaa.tracker.wf:7777/announce
@@ -12,6 +13,7 @@ http://tracker.internetwarriors.net:1337/announce
 http://tracker.mywaifu.best:6969/announce
 http://tracker.renfei.net:8080/announce
 https://1.tracker.eu.org:443/announce
+https://1337.abcvg.info:443/announce
 https://t.213891.xyz:443/announce
 https://t1.hloli.org:443/announce
 https://track3r.site:443/announce

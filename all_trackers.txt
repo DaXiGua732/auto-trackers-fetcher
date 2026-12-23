@@ -12,7 +12,6 @@ http://t.overflow.biz:6969/announce
 http://torrentsmd.com:8080/announce
 http://tr.nyacat.pw:80/announce
 http://tracker.23794.top:6969/announce
-http://tracker.bittor.pw:1337/announce
 http://tracker.dhitechnical.com:6969/announce
 http://tracker.dler.com:6969/announce
 http://tracker.dler.org:6969/announce
@@ -68,7 +67,6 @@ udp://open.demonii.com:1337/announce
 udp://open.ftorrent.com:443/announce
 udp://open.stealth.si:80/announce
 udp://open.tracker.cl:1337/announce
-udp://open.tracker.ink:6969/announce
 udp://opentor.org:2710/announce
 udp://opentracker.lain.moscow:6969/announce
 udp://opentracker2.lain.moscow:6969/announce

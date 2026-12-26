@@ -13,7 +13,6 @@ http://t.overflow.biz:6969/announce
 http://torrentsmd.com:8080/announce
 http://tr.nyacat.pw:80/announce
 http://tracker.23794.top:6969/announce
-http://tracker.dhitechnical.com:6969/announce
 http://tracker.dler.com:6969/announce
 http://tracker.dler.org:6969/announce
 http://tracker.edkj.club:6969/announce
@@ -84,6 +83,7 @@ udp://t1.itrus.su:1212/announce
 udp://t1.torrentstream.org:2710/announce
 udp://t2.itrus.su:1212/announce
 udp://torrent.tracker.durukanbal.com:6969/announce
+udp://tr.btube3.com:2010/announce
 udp://tr3.ysagin.top:2715/announce
 udp://tr4ck3r.duckdns.org:6969/announce
 udp://tracker-udp.gbitt.info:80/announce

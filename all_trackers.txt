@@ -84,10 +84,8 @@ udp://t1.torrentstream.org:2710/announce
 udp://t2.itrus.su:1212/announce
 udp://torrent.tracker.durukanbal.com:6969/announce
 udp://tr.btube3.com:2010/announce
-udp://tr3.ysagin.top:2715/announce
 udp://tr4ck3r.duckdns.org:6969/announce
 udp://tracker-udp.gbitt.info:80/announce
-udp://tracker.23794.top:6969/announce
 udp://tracker.bittor.pw:1337/announce
 udp://tracker.bluefrog.pw:2710/announce
 udp://tracker.bunk.im:6969/announce
@@ -131,4 +129,5 @@ udp://tracker2.dler.org:80/announce
 udp://tracker2.itzmx.com:6961/announce
 udp://tracker3.itzmx.com:6961/announce
 udp://tracker4.itzmx.com:2710/announce
+udp://v2.iperson.xyz:6969/announce
 udp://whybother.torrentonline.cc:42069/announce

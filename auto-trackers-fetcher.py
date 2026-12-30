@@ -3,6 +3,7 @@
 """并发聚合公共 Tracker；每轮按源、主机和 URL 去重，分组保护旧文件。"""
 
 import argparse
+import locale
 import logging
 import os
 import random
@@ -16,10 +17,122 @@ from ipaddress import ip_address
 from typing import Dict, List, NamedTuple, Optional, Set, Tuple
 from urllib.parse import urlsplit
 
+# Keep translations in the script so downloading a single file still works.
+LANGUAGES = ("en", "zh", "es", "ja")
+MESSAGES = {
+    "dependency": ("Missing urllib3. Run", "缺少 urllib3，请运行", "Falta urllib3. Ejecuta", "urllib3 が必要です。実行してください"),
+    "description": ("Fetch, check and update public BitTorrent tracker lists.",
+                    "拉取、质检并更新公共 BitTorrent Tracker 列表。",
+                    "Descarga, comprueba y actualiza listas de trackers públicos de BitTorrent.",
+                    "BitTorrent の公開トラッカー一覧を取得し、確認して更新します。"),
+    "options": ("Options", "选项", "Opciones", "オプション"),
+    "help": ("Show this help and exit", "显示帮助并退出", "Mostrar esta ayuda y salir", "ヘルプを表示して終了"),
+    "lang": ("Help and logs: English, Chinese, Spanish or Japanese (default: system, then English)",
+             "帮助和日志：英语、简体中文、西班牙语、日语（默认跟随系统，未支持时使用英语）",
+             "Ayuda y mensajes: inglés, chino, español o japonés (por defecto, el idioma del sistema o inglés)",
+             "表示言語：英語、簡体字中国語、スペイン語、日本語（既定はシステム言語、未対応の場合は英語）"),
+    "group": ("Update one list (default: both)", "只更新指定组（默认两组）",
+              "Actualizar una lista (por defecto, ambas)", "指定した一覧のみ更新（既定は両方）"),
+    "sources": ("List sources and mirrors without connecting", "列出源和备用地址，不联网",
+                "Mostrar fuentes y réplicas sin conectarse", "通信せずに取得元とミラーを表示"),
+    "dir": ("Output directory (default: current directory)", "输出目录（默认当前目录）",
+            "Directorio de salida (por defecto, el actual)", "出力先（既定は現在のディレクトリ）"),
+    "skip": ("Skip DNS and HTTP checks", "跳过 DNS 和 HTTP 质检", "Omitir las comprobaciones DNS y HTTP", "DNS と HTTP の確認を省略"),
+    "preview": ("Preview changes without writing files", "预览变更，不写文件",
+                "Ver los cambios sin escribir archivos", "ファイルに書き込まずに変更を確認"),
+    "level": ("Log level (default: INFO)", "日志级别（默认 INFO）", "Nivel de registro (por defecto, INFO)", "ログレベル（既定は INFO）"),
+    "workers": ("Validation threads (1-64, default: 20)", "质检线程数上限（1-64，默认 20）",
+                "Hilos de comprobación (1-64, por defecto, 20)", "確認用スレッド数（1-64、既定は 20）"),
+    "range": ("--max-workers must be an integer from 1 to 64", "--max-workers 必须是 1 到 64 之间的整数",
+              "--max-workers debe ser un entero entre 1 y 64", "--max-workers には 1 から 64 までの整数を指定してください"),
+    "error": ("Invalid arguments", "参数错误", "Argumentos no válidos", "引数が正しくありません"),
+    "choice": ("Choose one of", "可选值", "Elige entre", "次のいずれかを指定してください"),
+    "mirror": ("Mirror", "备用", "Réplica", "ミラー"),
+    "compressed": ("Unsupported compressed response", "源返回了不支持的压缩内容",
+                   "Respuesta comprimida no admitida", "未対応の圧縮形式です"),
+    "too_large": ("Source exceeds %d bytes", "源超过 %d 字节", "La fuente supera los %d bytes", "取得元が %d バイトを超えています"),
+    "bad_count": ("Invalid tracker count: %d", "源条目数异常 (%d)", "Cantidad de trackers no válida: %d", "トラッカー数が不正です: %d"),
+    "https": ("Source must use HTTPS: %s", "源必须使用 HTTPS: %s", "La fuente debe usar HTTPS: %s", "取得元には HTTPS が必要です: %s"),
+    "fetched": ("[Fetched] %s -> %d", "[拉取成功] %s -> %d 条", "[Descarga completada] %s -> %d", "[取得完了] %s -> %d 件"),
+    "fallback": ("[Switching to mirror] %s: %s -> %s", "[切换备用源] %s -> %s；改用 %s",
+                 "[Cambio a réplica] %s: %s -> %s", "[ミラーに切り替え] %s: %s -> %s"),
+    "retry": ("[Retry %d/%d] %s: %s (retrying in %.1f s)", "[重试 %d/%d] %s -> %s（%.1f 秒后重试）",
+              "[Reintento %d/%d] %s: %s (en %.1f s)", "[再試行 %d/%d] %s: %s（%.1f 秒後）"),
+    "fetch_error": ("[Fetch failed] %s: %s", "[拉取失败] %s -> %s", "[Error de descarga] %s: %s", "[取得失敗] %s: %s"),
+    "private": ("Rejected %s: DNS returned a non-public address %s", "过滤 %s: DNS 返回非公网地址 %s",
+                "Se descarta %s: DNS devolvió una dirección no pública %s", "%s を除外: DNS が公開 IP 以外のアドレス %s を返しました"),
+    "dns_error": ("Cannot resolve %s: %s", "无法解析 %s: %s", "No se pudo resolver %s: %s", "%s を名前解決できません: %s"),
+    "probe_error": ("Probe failed for %s: %s", "探测失败 %s: %s", "Falló la comprobación de %s: %s", "%s の確認に失敗しました: %s"),
+    "rejected": ("Rejected %s: %s", "过滤 %s: %s", "Se descarta %s: %s", "%s を除外: %s"),
+    "connection": ("connection failed", "连接失败", "fallo de conexión", "接続失敗"),
+    "dns_warning": ("%d/%d hosts failed DNS or returned non-public IPs. Use --log-level DEBUG. For 198.18.x.x or 198.19.x.x, check proxy Fake-IP settings.",
+                    "%d/%d 个主机解析失败或含非公网地址；用 --log-level DEBUG 查看详情，如大量返回 198.18.x.x 或 198.19.x.x，请检查代理的 Fake-IP 设置",
+                    "%d/%d hosts sin resolución DNS o con IP no pública. Usa --log-level DEBUG. Si ves 198.18.x.x o 198.19.x.x, revisa el modo Fake-IP del proxy.",
+                    "%d/%d ホストで DNS 解決に失敗、または非公開 IP を検出。--log-level DEBUG で詳細を確認し、198.18.x.x や 198.19.x.x が多ければプロキシの Fake-IP 設定を確認してください。"),
+    "checked": ("Checked: %d, accepted: %d (UDP, DNS only: %d), rejected: %d",
+                "质检 %d 条，有效 %d 条（UDP 未探测 %d 条），过滤 %d 条",
+                "Comprobados: %d, aceptados: %d (UDP, solo DNS: %d), descartados: %d",
+                "確認: %d 件、採用: %d 件（UDP は DNS のみ: %d 件）、除外: %d 件"),
+    "saved": ("Saved %s: %d trackers", "写入 %s 完成: %d 条", "Archivo guardado: %s (%d trackers)", "%s に %d 件保存しました"),
+    "write_error": ("Cannot write %s: %s", "写入失败 %s: %s", "No se pudo escribir en %s: %s", "%s に書き込めません: %s"),
+    "empty": ("No data received; keeping the existing file", "未获取到任何数据，保留旧文件不变",
+              "No se recibieron datos; se conserva el archivo anterior", "データを取得できないため既存ファイルを保持します"),
+    "invalid": ("No trackers passed validation; keeping the existing file", "质检后无有效 Tracker，保留旧文件不变",
+                "Ningún tracker pasó la comprobación; se conserva el archivo anterior", "確認を通過したトラッカーがないため既存ファイルを保持します"),
+    "added": ("Added: %d", "新增 %d 个 Tracker", "Añadidos: %d", "追加: %d 件"),
+    "removed": ("Removed: %d", "移除/失效 %d 个 Tracker", "Eliminados: %d", "削除: %d 件"),
+    "same": ("No changes; skipping write", "列表无变化，跳过写入", "Sin cambios; no se escribe el archivo", "変更がないため書き込みません"),
+    "first": ("First run: %d trackers", "首次生成: %d 条", "Primera ejecución: %d trackers", "初回作成: %d 件"),
+    "drop": ("Count dropped from %d to %d (>20%%); keeping the existing file. Check the network and sources or try a new --output-dir.",
+             "有效数从 %d 骤降到 %d（超过 20%%），保留旧文件不变；请检查网络和源，或用 --output-dir 在新目录核对",
+             "El total cayó de %d a %d (>20%%); se conserva el archivo anterior. Revisa la red y las fuentes o prueba otro --output-dir.",
+             "%d 件から %d 件に急減（20%% 超）したため既存ファイルを保持します。ネットワークと取得元を確認するか、--output-dir で別の保存先を指定してください。"),
+    "dry": ("Dry run (--dry-run); no files written", "干跑模式（--dry-run），不写入文件",
+            "Simulación (--dry-run); no se escriben archivos", "試行モード（--dry-run）のため書き込みません"),
+    "summary": ("%s: %d unique, %d accepted -> %s", "%s: 去重后 %d 条，生效 %d 条 -> %s",
+                "%s: %d únicos, %d aceptados -> %s", "%s: 重複除去後 %d 件、採用 %d 件 -> %s"),
+    "read_error": ("Cannot read %s; keeping the existing file: %s", "无法读取 %s，保留旧文件: %s",
+                   "No se pudo leer %s; se conserva el archivo anterior: %s", "%s を読み込めないため既存ファイルを保持します: %s"),
+    "skipped": ("DNS and HTTP checks skipped; hosts may be private or unreachable", "跳过 DNS 和 HTTP 质检，域名可能指向内网或失效",
+                "Sin comprobaciones DNS ni HTTP; los hosts podrían ser privados o inaccesibles", "DNS と HTTP の確認を省略しました。内部ネットワークや無効な接続先が含まれる可能性があります"),
+    "success": ("Update completed in %.2f s", "更新成功，耗时 %.2f 秒", "Actualización completada en %.2f s", "更新完了（%.2f 秒）"),
+    "failed": ("Update failed after %.2f s", "更新失败，耗时 %.2f 秒", "Actualización fallida tras %.2f s", "更新失敗（%.2f 秒）"),
+    "os_error": ("Update failed: %s", "更新失败: %s", "Error al actualizar: %s", "更新失敗: %s"),
+    "interrupt": ("Interrupted; exiting", "收到中断信号，退出", "Ejecución interrumpida", "処理を中断しました"),
+}
+
+
+def language_code(value: str) -> str:
+    code = re.split(r"[-_.@ ]", value.lower(), maxsplit=1)[0]
+    return {"chinese": "zh", "spanish": "es", "japanese": "ja", "english": "en"}.get(code, code)
+
+
+def select_language(argv: List[str]) -> int:
+    # Help may precede --lang, so select the catalog before argparse runs.
+    value = os.getenv("LC_ALL") or os.getenv("LC_MESSAGES") or os.getenv("LANG") or locale.getlocale()[0] or "en"
+    for i, arg in enumerate(argv):
+        if arg == "--":
+            break
+        if arg == "--lang" and i + 1 < len(argv):
+            value = argv[i + 1]
+        elif arg.startswith("--lang="):
+            value = arg.partition("=")[2]
+    code = language_code(value)
+    return LANGUAGES.index(code) if code in LANGUAGES else 0
+
+
+_language = 0
+
+
+def tr(key: str) -> str:
+    return MESSAGES[key][_language]
+
+
 try:
     import urllib3
 except ImportError as e:  # pragma: no cover
-    raise SystemExit("缺少依赖 urllib3，请运行: python -m pip install -r requirements.txt") from e
+    _language = select_language(sys.argv[1:])
+    raise SystemExit(tr("dependency") + ": python -m pip install -r requirements.txt") from e
 
 # --- 配置 ---
 
@@ -161,13 +274,13 @@ def verdict_for(status: Optional[int]) -> bool:
 
 def _read_source(response: urllib3.HTTPResponse) -> Set[Tracker]:
     if response.headers.get("Content-Encoding", "identity").lower() != "identity":
-        raise ValueError("源返回了不支持的压缩内容")
+        raise ValueError(tr("compressed"))
     data = response.read(MAX_SOURCE_BYTES + 1)
     if len(data) > MAX_SOURCE_BYTES:
-        raise ValueError("源超过 %d 字节" % MAX_SOURCE_BYTES)
+        raise ValueError(tr("too_large") % MAX_SOURCE_BYTES)
     trackers = parse_tracker_lines(data.decode("utf-8-sig"))
     if not trackers or len(trackers) > MAX_SOURCE_TRACKERS:
-        raise ValueError("源条目数异常 (%d)" % len(trackers))
+        raise ValueError(tr("bad_count") % len(trackers))
     return trackers
 
 
@@ -175,7 +288,7 @@ def fetch_trackers_from_url(url: str, pool: urllib3.PoolManager) -> Set[Tracker]
     """主源失败立即切换到预设镜像，两者共用同一个尝试次数上限。"""
     for attempt in range(1, MAX_RETRIES + 1):
         if urlsplit(url).scheme != "https":
-            logger.error("源必须使用 HTTPS: %s", url)
+            logger.error(tr("https"), url)
             return set()
         try:
             with pool.request("GET", url, headers=HEADERS, timeout=FETCH_TIMEOUT, retries=False,
@@ -183,7 +296,7 @@ def fetch_trackers_from_url(url: str, pool: urllib3.PoolManager) -> Set[Tracker]
                 status = response.status
                 if status == 200:
                     trackers = _read_source(response)
-                    logger.info("[拉取成功] %s -> %d 条", url, len(trackers))
+                    logger.info(tr("fetched"), url, len(trackers))
                     return trackers
                 reason = "HTTP %d" % status
                 retryable = status == 429 or status >= 500
@@ -194,15 +307,15 @@ def fetch_trackers_from_url(url: str, pool: urllib3.PoolManager) -> Set[Tracker]
         if attempt == MAX_RETRIES:
             break
         if url in MIRRORS:
-            logger.warning("[切换备用源] %s -> %s；改用 %s", url, reason, MIRRORS[url])
+            logger.warning(tr("fallback"), url, reason, MIRRORS[url])
             url = MIRRORS[url]
             continue
         if not retryable:
             break
         delay = retry_delay(attempt)
-        logger.warning("[重试 %d/%d] %s -> %s（%.1f 秒后重试）", attempt, MAX_RETRIES, url, reason, delay)
+        logger.warning(tr("retry"), attempt, MAX_RETRIES, url, reason, delay)
         time.sleep(delay)
-    logger.error("[拉取失败] %s -> %s", url, reason)
+    logger.error(tr("fetch_error"), url, reason)
     return set()
 
 
@@ -231,11 +344,11 @@ def resolve_global(hostname: str) -> List[str]:
         addresses = list(dict.fromkeys(info[4][0] for info in infos))
         for ip in addresses:
             if not public_ip(ip):
-                logger.debug("过滤 %s: DNS 返回非公网地址 %s", hostname, ip)
+                logger.debug(tr("private"), hostname, ip)
                 return []
         return addresses
     except (OSError, ValueError) as exc:
-        logger.debug("无法解析 %s: %s", hostname, exc)
+        logger.debug(tr("dns_error"), hostname, exc)
     return []
 
 
@@ -254,7 +367,7 @@ def probe_http_tracker(tracker: Tracker, addresses: List[str]) -> Optional[int]:
                                     preload_content=False, retries=False, redirect=False) as response:
                 return response.status
         except (urllib3.exceptions.HTTPError, OSError) as exc:
-            logger.debug("探测失败 %s: %s", tracker.host, exc)
+            logger.debug(tr("probe_error"), tracker.host, exc)
     return None
 
 
@@ -288,12 +401,10 @@ def filter_valid_trackers(trackers: Set[Tracker], max_workers: int = 20) -> Set[
             if verdict_for(status):
                 valid.add(tracker)
             else:
-                logger.debug("过滤 %s: %s", tracker.url, status or "连接失败")
+                logger.debug(tr("rejected"), tracker.url, status or tr("connection"))
     if dns_rejected:
-        logger.warning("%d/%d 个主机解析失败或含非公网地址；用 --log-level DEBUG 查看详情，"
-                       "如大量返回 198.18.x.x 或 198.19.x.x，请检查代理的 Fake-IP 设置",
-                       dns_rejected, len(by_host))
-    logger.info("质检 %d 条，有效 %d 条（UDP 未探测 %d 条），过滤 %d 条",
+        logger.warning(tr("dns_warning"), dns_rejected, len(by_host))
+    logger.info(tr("checked"),
                 len(trackers), len(valid), unprobed, len(trackers) - len(valid))
     return valid
 
@@ -323,10 +434,10 @@ def save_trackers(file_path: str, trackers: Set[Tracker]) -> bool:
         finally:
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
-        logger.info("写入 %s 完成: %d 条", file_path, len(trackers))
+        logger.info(tr("saved"), file_path, len(trackers))
         return True
     except (IOError, OSError) as e:
-        logger.error("写入失败 %s: %s", file_path, e)
+        logger.error(tr("write_error"), file_path, e)
         return False
 
 
@@ -351,31 +462,30 @@ def plan_update(
     调用方把 plan.logs 落成日志、按 plan.write 落盘即可。不变量：write 为真时 ok 必为真。
     """
     if not raw_trackers:
-        return UpdatePlan(False, False, ((logging.ERROR, "未获取到任何数据，保留旧文件不变"),))
+        return UpdatePlan(False, False, ((logging.ERROR, tr("empty")),))
     if not valid_trackers:
-        return UpdatePlan(False, False, ((logging.ERROR, "质检后无有效 Tracker，保留旧文件不变"),))
+        return UpdatePlan(False, False, ((logging.ERROR, tr("invalid")),))
 
     logs: List[Tuple[int, str]] = []
     if old_trackers:
         added = valid_trackers - old_trackers
         removed = old_trackers - valid_trackers
         if added:
-            logs.append((logging.INFO, "新增 %d 个 Tracker" % len(added)))
+            logs.append((logging.INFO, tr("added") % len(added)))
         if removed:
-            logs.append((logging.INFO, "移除/失效 %d 个 Tracker" % len(removed)))
+            logs.append((logging.INFO, tr("removed") % len(removed)))
         if not added and not removed:
-            logs.append((logging.INFO, "列表无变化，跳过写入"))
+            logs.append((logging.INFO, tr("same")))
             return UpdatePlan(False, True, tuple(logs))
     else:
-        logs.append((logging.INFO, "首次生成: %d 条" % len(valid_trackers)))
+        logs.append((logging.INFO, tr("first") % len(valid_trackers)))
 
     if old_trackers and len(old_trackers) - len(valid_trackers) > max(5, len(old_trackers) // 5):
-        logs.append((logging.ERROR, "有效数从 %d 骤降到 %d（超过 20%%），保留旧文件不变；请检查网络和源，或用 --output-dir 在新目录核对"
-                                  % (len(old_trackers), len(valid_trackers))))
+        logs.append((logging.ERROR, tr("drop") % (len(old_trackers), len(valid_trackers))))
         return UpdatePlan(False, False, tuple(logs))
 
     if dry_run:
-        logs.append((logging.INFO, "干跑模式（--dry-run），不写入文件"))
+        logs.append((logging.INFO, tr("dry")))
         return UpdatePlan(False, True, tuple(logs))
 
     return UpdatePlan(True, True, tuple(logs))
@@ -389,11 +499,11 @@ def process_tracker_group(
     dry_run: bool = False,
 ) -> bool:
     """按组比较和写入，读不出旧文件时绝不覆盖。"""
-    logger.info("%s: 去重后 %d 条，生效 %d 条 -> %s", name, len(raw_trackers), len(valid_trackers), output_file)
+    logger.info(tr("summary"), name, len(raw_trackers), len(valid_trackers), output_file)
     try:
         old = read_old_trackers(output_file)
     except (OSError, UnicodeError) as exc:
-        logger.error("无法读取 %s，保留旧文件: %s", output_file, exc)
+        logger.error(tr("read_error"), output_file, exc)
         return False
     plan = plan_update(raw_trackers, valid_trackers, old, dry_run)
     for level, text in plan.logs:
@@ -405,27 +515,61 @@ def process_tracker_group(
 
 # --- 主入口 ---
 
-def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Tracker 列表自动更新脚本：拉取 → 质检 → 增量对比 → 原子写入",
-    )
-    parser.add_argument("--group", type=str.lower, choices=[g.name.lower() for g in GROUPS],
-                        help="只更新指定组（默认两组）")
-    parser.add_argument("--list-sources", action="store_true", help="列出所选组的源并退出，不联网")
-    parser.add_argument("--output-dir", default=".", help="输出目录（默认当前目录）")
-    parser.add_argument("--no-validate", action="store_true", help="跳过有效性质检（仅合并去重）")
-    parser.add_argument("--dry-run", action="store_true", help="干跑：拉取/质检但不写文件")
-    parser.add_argument("--log-level", default="INFO", choices=["DEBUG", "INFO", "WARNING", "ERROR"],
-                        help="日志级别（默认 INFO）")
-    parser.add_argument("--max-workers", type=int, default=20, help="质检线程数上限（1-64，默认 20）")
-    args = parser.parse_args(argv)
+class ArgumentParser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        self.exit(2, f"{self.prog}: {tr('error')}: {message}\n{self.prog} --help\n")
+
+
+def parse_args(argv: List[str]) -> argparse.Namespace:
+    parser = ArgumentParser(description=tr("description"), usage=argparse.SUPPRESS,
+                            epilog="python %(prog)s --lang " + LANGUAGES[_language] + " --dry-run",
+                            add_help=False, allow_abbrev=False)
+    options = parser.add_argument_group(tr("options"))
+
+    def add_choice(flag, choices, help_key, normalize=str, default=None):
+        def parse_choice(value):
+            choice = normalize(value)
+            if choice not in choices:
+                parser.error(f"{flag}: {value!r}. {tr('choice')}: {', '.join(choices)}")
+            return choice
+
+        options.add_argument(flag, type=parse_choice, default=default, help=tr(help_key),
+                             metavar="{" + ",".join(choices) + "}")
+
+    options.add_argument("-h", "--help", action="help", help=tr("help"))
+    add_choice("--lang", LANGUAGES, "lang", language_code)
+    add_choice("--group", [g.name.lower() for g in GROUPS], "group", str.lower)
+    options.add_argument("--list-sources", action="store_true", help=tr("sources"))
+    options.add_argument("--output-dir", default=".", metavar="DIR", help=tr("dir"))
+    options.add_argument("--no-validate", action="store_true", help=tr("skip"))
+    options.add_argument("--dry-run", action="store_true", help=tr("preview"))
+    add_choice("--log-level", ("DEBUG", "INFO", "WARNING", "ERROR"), "level", default="INFO")
+    options.add_argument("--max-workers", default="20", metavar="N", help=tr("workers"))
+    args, unknown = parser.parse_known_args(argv)
+    if unknown:
+        parser.error(" ".join(unknown))
+    try:
+        args.max_workers = int(args.max_workers)
+    except ValueError:
+        parser.error(tr("range"))
     if not 1 <= args.max_workers <= 64:
-        parser.error("--max-workers 必须在 1 到 64 之间")
+        parser.error(tr("range"))
     return args
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    args = parse_args(argv)
+    global _language
+    if argv is None:
+        argv = sys.argv[1:]
+    previous = _language
+    _language = select_language(argv)
+    try:
+        return _run(parse_args(argv))
+    finally:
+        _language = previous
+
+
+def _run(args: argparse.Namespace) -> int:
     logging.basicConfig(level=getattr(logging, args.log_level.upper()),
                         format="%(levelname)s: %(message)s")
     groups = [g for g in GROUPS if not args.group or args.group == g.name.lower()]
@@ -435,7 +579,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             for url in group.urls:
                 print("  " + url)
                 if url in MIRRORS:
-                    print("    备用: " + MIRRORS[url])
+                    print(f"    {tr('mirror')}: {MIRRORS[url]}")
         return 0
 
     start = time.monotonic()
@@ -444,7 +588,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             os.makedirs(args.output_dir, exist_ok=True)
         fetched = fetch_all_trackers(groups)
         if args.no_validate:
-            logger.warning("跳过 DNS 和 HTTP 质检，域名可能指向内网或失效")
+            logger.warning(tr("skipped"))
         else:
             valid = filter_valid_trackers(set().union(*fetched.values()), args.max_workers)
         ok = True
@@ -454,15 +598,19 @@ def main(argv: Optional[List[str]] = None) -> int:
             if not process_tracker_group(group.name, os.path.join(args.output_dir, group.output_file),
                                          raw, effective, args.dry_run):
                 ok = False
-        logger.info("更新%s，耗时 %.2f 秒", "成功" if ok else "失败", time.monotonic() - start)
+        logger.info(tr("success" if ok else "failed"), time.monotonic() - start)
         return 0 if ok else 1
     except OSError as exc:
-        logger.error("更新失败: %s", exc)
+        logger.error(tr("os_error"), exc)
         return 1
     except KeyboardInterrupt:
-        logger.error("收到中断信号，退出")
+        logger.error(tr("interrupt"))
         return 130
 
 
 if __name__ == "__main__":
+    if os.name == "nt" and not os.getenv("PYTHONIOENCODING"):
+        for stream in (sys.stdout, sys.stderr):
+            if not stream.isatty():
+                stream.reconfigure(encoding="utf-8")
     sys.exit(main())

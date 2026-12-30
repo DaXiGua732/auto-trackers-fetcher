@@ -1,112 +1,94 @@
-# auto-trackers-fetcher 🛰️
+# auto-trackers-fetcher
+
+**English** · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [日本語](README.ja.md)
 
 ![Python](https://img.shields.io/badge/python-3.8%2B-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
-![Auto Update](https://github.com/DaXiGua732/auto-trackers-fetcher/actions/workflows/update-trackers.yml/badge.svg)
+[![Auto Update](https://github.com/DaXiGua732/auto-trackers-fetcher/actions/workflows/update-trackers.yml/badge.svg)](https://github.com/DaXiGua732/auto-trackers-fetcher/actions/workflows/update-trackers.yml)
 ![Last Update](https://img.shields.io/github/last-commit/DaXiGua732/auto-trackers-fetcher)
 
-从 6 个公开项目聚合 BitTorrent Tracker，去重、质检并生成两份纯文本列表。GitHub Actions 每小时尝试更新一次，内容有变化时才提交。
+Two plain-text lists of public BitTorrent trackers, collected from six projects, deduplicated and checked hourly by GitHub Actions. **You don't need Python to use the lists.**
 
-## 直接订阅
+## Subscribe in your client
 
-如果客户端支持从 URL 自动更新 Tracker，复制下面的 **Raw** 地址。只支持手动添加的客户端，请打开链接并粘贴文件内容，而不是订阅地址本身。
+Start with **Best**. If your client supports automatic updates from a URL, copy the GitHub Raw link below into its tracker list settings. If it only accepts individual tracker addresses, open the link and paste the **contents** instead. The jsDelivr mirrors may lag behind GitHub.
 
-| 列表 | GitHub Raw | jsDelivr（可能有缓存） |
+| List | GitHub Raw | jsDelivr |
 | --- | --- | --- |
-| 精选，日常使用 | [tracker.txt](https://raw.githubusercontent.com/DaXiGua732/auto-trackers-fetcher/main/tracker.txt) | [tracker.txt](https://cdn.jsdelivr.net/gh/DaXiGua732/auto-trackers-fetcher@main/tracker.txt) |
-| 全量，扩大覆盖范围 | [all_trackers.txt](https://raw.githubusercontent.com/DaXiGua732/auto-trackers-fetcher/main/all_trackers.txt) | [all_trackers.txt](https://cdn.jsdelivr.net/gh/DaXiGua732/auto-trackers-fetcher@main/all_trackers.txt) |
+| Best · everyday use | [tracker.txt](https://raw.githubusercontent.com/DaXiGua732/auto-trackers-fetcher/main/tracker.txt) | [tracker.txt](https://cdn.jsdelivr.net/gh/DaXiGua732/auto-trackers-fetcher@main/tracker.txt) |
+| All · wider coverage | [all_trackers.txt](https://raw.githubusercontent.com/DaXiGua732/auto-trackers-fetcher/main/all_trackers.txt) | [all_trackers.txt](https://cdn.jsdelivr.net/gh/DaXiGua732/auto-trackers-fetcher@main/all_trackers.txt) |
 
-Tracker 帮助客户端找到正在分享同一种子的其他用户，不提供文件本身。更多 Tracker 不保证更快，也不能让无人做种的资源恢复。公共 Tracker 可能看到你的 IP 和种子标识，**不要给私有种子添加公共列表**。
+Trackers help clients find peers. They don't host files, guarantee faster downloads or bring back missing seeds. **Don't add public trackers to private torrents.** A tracker can see your IP address and the torrent's info hash.
 
-## 自己运行
+Open-source clients include [qBittorrent](https://github.com/qbittorrent/qBittorrent), [qBittorrent Enhanced Edition](https://github.com/c0re100/qBittorrent-Enhanced-Edition), [Transmission](https://github.com/transmission/transmission), [LibreTorrent for Android](https://github.com/proninyaroslav/libretorrent) and [Motrix](https://github.com/agalwood/Motrix). Subscription support varies by client and version.
 
-使用 Python 3.8+，推荐仍在维护的 Python 版本。旧版用户也请重新安装依赖：网络库已从 `requests` 改为 `urllib3`。脚本直接连接源和 Tracker，不自动读取 `HTTP_PROXY`、`HTTPS_PROXY` 或 `.netrc`。如果必须经代理访问，请勿直接运行。
+## Run the fetcher yourself
+
+Use Python 3.8+ (a maintained release is recommended). Run the following commands from the repository directory. If upgrading, reinstall the requirements: the script now uses `urllib3` instead of `requests`.
+
+**Network privacy:** The script connects directly to sources and trackers. It does not automatically use `HTTP_PROXY`, `HTTPS_PROXY` or `.netrc`. If your traffic must go through a proxy, use the published lists instead.
 
 ```bash
 python -m pip install -r requirements.txt
+python auto-trackers-fetcher.py --lang en --help
 
-# 不联网，查看精选组订阅了哪些源
+# Show the Best sources and mirrors without connecting
 python auto-trackers-fetcher.py --group best --list-sources
 
-# 预览两组的变化，不写文件也不创建目录
+# Preview changes, then update both files in the current directory
 python auto-trackers-fetcher.py --dry-run
-
-# 更新两组，默认写到当前目录
 python auto-trackers-fetcher.py
 
-# 只更新全量组，降低质检并发，写到指定目录
+# Update only the All list in a separate directory
 python auto-trackers-fetcher.py --group all --max-workers 8 --output-dir ./lists
 ```
 
-| 参数 | 用法 |
+### Language and options
+
+`--lang` overrides automatic detection. The first available setting wins: `LC_ALL`, `LC_MESSAGES`, `LANG`, then the system locale. Regional variants such as `es_MX.UTF-8` use the base language. Unsupported system languages fall back to English. Language selection affects help and messages, never tracker URLs or file contents.
+
+| Option | Effect |
 | --- | --- |
-| `--group best` / `--group all` | 只拉取、质检和更新指定组；省略则处理两组 |
-| `--list-sources` | 打印所选组的输出文件名和源 URL，随后退出 |
-| `--output-dir DIR` | 输出目录，默认当前目录；正常运行时自动创建 |
-| `--dry-run` | 只预览，同样检查空结果和骤降 |
-| `--max-workers N` | 质检线程上限，1–64，默认 20 |
-| `--log-level LEVEL` | `DEBUG`、`INFO`（默认）、`WARNING`、`ERROR` |
-| `--no-validate` | 跳过 DNS 和 HTTP 质检，仍执行 URL 筛选与去重；仅建议配合 `--dry-run` 排查源问题 |
-| `-h` / `--help` | 查看命令帮助 |
+| `--lang {en,zh,es,ja}` | English, Simplified Chinese, Spanish or Japanese |
+| `--group best` / `--group all` | Process only one list; the default is both |
+| `--list-sources` | Print output names, sources and mirrors, then exit offline |
+| `--output-dir DIR` | Write to `DIR` instead of the current directory; create it if needed |
+| `--dry-run` | Fetch, check and compare without creating files or directories |
+| `--max-workers N` | Limit concurrent validation threads to 1–64 (default: 20) |
+| `--log-level LEVEL` | `DEBUG`, `INFO` (default), `WARNING` or `ERROR` |
+| `--no-validate` | Skip DNS and HTTP checks, not URL filtering. Use with `--dry-run` for troubleshooting only |
+| `-h`, `--help` | Show command help |
 
-## 来源与筛选
+## Sources and checks
 
-每轮最多并发拉取 10 个源。两组共用 **8 个不同的主地址**，每个地址只安排一次拉取任务，合并质检后按组输出。各项目可能收录相同的 Tracker，项目数量不代表独立背书的次数。
+The two lists share eight primary URLs. Each source is scheduled once per run, with up to ten concurrent downloads. Each distinct host is resolved once and each tracker URL checked once across both lists. Sources may overlap; inclusion in several lists is not independent verification.
 
-**GitHub Raw 无法访问时**，ngosang 的精选和全量列表各自自动切换到对应的 jsDelivr 镜像。主地址首次请求失败或返回无效列表就立即切换；成功时不请求镜像。主备合计最多尝试 3 次，镜像也须通过相同的检查。镜像有缓存，内容可能稍旧。用 `--list-sources` 查看主备地址，日志中的 `[切换备用源]` 会说明切换原因。
-
-| 项目及维护说明 | 精选 | 全量 |
+| Project | Best | All |
 | --- | --- | --- |
 | [ngosang/trackerslist](https://github.com/ngosang/trackerslist) | `trackers_best.txt` | `trackers_all.txt` |
 | [XIU2/TrackersListCollection](https://github.com/XIU2/TrackersListCollection) | `best.txt` | `all.txt` |
 | [newTrackon](https://newtrackon.com/) | `/api/stable` | `/api/stable` |
-| [newTrackon NZ](https://newtrackon.co.nz/list)：当前在线，评分至少 90，已收录至少 7 天 | `/api/stable` | `/api/stable` |
-| [evilbit](https://tracker.evilbit.de/lists)：当前有响应，已监测至少 10 天，过去 30 天窗口内可用率至少 95% | `/api/list` | `/api/list` |
-| [Trackers.Run](https://trackers.run/about/)：自动测试，提供双栈列表 | — | [UDP、HTTP、HTTPS](https://trackers.run/s/wp_up_hp_hs_v4_v6.txt) |
+| [newTrackon NZ](https://newtrackon.co.nz/list) · online, score ≥90, listed ≥7 days | `/api/stable` | `/api/stable` |
+| [evilbit](https://tracker.evilbit.de/lists) · answering now, tracked ≥10 days, ≥95% uptime in the 30-day window | `/api/list` | `/api/list` |
+| [Trackers.Run](https://trackers.run/about/) · automated dual-stack checks | — | [UDP, HTTP, HTTPS](https://trackers.run/s/wp_up_hp_hs_v4_v6.txt) |
 
-### 本地质检的边界
+- **Downloads:** HTTPS only, no redirects. If an ngosang Raw request fails or yields an invalid list, the script immediately switches to the corresponding jsDelivr mirror. Primary and mirror share a three-attempt limit. Transient failures, 429 and 5xx responses use exponential backoff with jitter. Compressed, non-UTF-8, empty or oversized feeds are discarded (256 KiB or 1,024 unique trackers per feed maximum).
+- **URLs:** Only `udp`, `http` and `https` with `/announce` or `/announce.php` are accepted. Credentials, query strings, fragments, invalid ports and non-public IP literals are rejected. UDP requires a port. The script normalizes scheme and host case, strips trailing slashes and sorts unique URLs.
+- **DNS:** Hosts must resolve exclusively to public addresses. **UDP is DNS-only**; the script does not perform UDP handshakes.
+- **HTTP(S):** The script connects to a checked IP with the original Host header and TLS hostname verification. It sends no torrent details, reads only the response headers and never follows redirects. A 2xx, 400 or 403 response indicates a reachable endpoint, not a successful announce or a trustworthy operator.
 
-- **拉取**：仅使用配置中的 HTTPS 源，不跟随跳转。每个源最多尝试 3 次，网络错误、429 和 5xx 使用指数退避加随机抖动。单源超过 256 KiB 或去重后超过 1,024 条、编码不是 UTF-8、返回压缩内容时，整份舍弃，不截取前半份发布。
-- **解析**：仅收录 `udp`、`http`、`https`，路径限定为 `/announce` 或 `/announce.php`。拒绝凭据、查询参数、片段、异常端口和非公网 IP 字面量。UDP 必须指定端口。协议和主机名转小写，移除末尾斜杠，按 URL 去重并排序。
-- **DNS**：同一主机每轮只查一次。没有地址或解析结果混有非公网地址就过滤。**UDP 仅检查地址，不发送 UDP 握手**。使用 `--no-validate` 时无法判断域名是否指向内网。
-- **HTTP(S)**：只连接已检查的公网 IP，保留原始 Host 和 HTTPS 证书主机名校验；不跟随跳转。GET 请求不携带种子信息，不读取响应正文。2xx、400 和 403 仅表示端点有响应，不保证实际 announce 成功，也不代表运营者可信。
+## Troubleshooting
 
-## 更新失败怎么办？
+Each list is updated independently using an atomic file replacement. Unchanged files are not rewritten. The previous file is preserved if it cannot be read, no entries remain, or the count drops by **both more than 20% and more than five entries**. A single failed feed need not fail the entire run.
 
-每组独立比较旧文件。没有条目、质检后为空、读不出旧文件，或条目数下降**超过 20% 且减少超过 5 条**时，保留旧文件。无变化时跳过写入；有变化时用同目录临时文件原子替换。一个组失败不会撤销另一个组的本地更新。
+If many entries disappear, run `python auto-trackers-fetcher.py --dry-run --log-level DEBUG`. If many unrelated hosts resolve to `198.18.x.x` or `198.19.x.x`, check your proxy's Fake-IP mode. Use a resolver that returns public addresses or use the published lists. Compare results in a new `--output-dir` before replacing an existing list. Do not bypass validation to overwrite a checked list.
 
-遇到骤降时，先检查日志中的失败源和网络环境，再用 `--output-dir` 指向一个新目录核对结果，不必先删除原文件。单个源失败不一定导致整组失败。
+Exit codes: `0` success (including preview, unchanged files and listing sources), `1` update failure or file protection triggered, `2` invalid arguments, `130` interrupted.
 
-如果源都能拉取，但质检大量过滤，请运行 `python auto-trackers-fetcher.py --dry-run --log-level DEBUG`。若许多无关域名都解析为 `198.18.x.x` 或 `198.19.x.x`，可能是代理在使用 Fake-IP。这些地址不属于公网。请在能返回真实公网地址的 DNS 环境中运行，或使用仓库订阅地址。不要用 `--no-validate` 覆盖已质检的列表。
+## Development and scheduling
 
-| 退出码 | 含义 |
-| --- | --- |
-| `0` | 所选组成功（含无变化或预览），或成功列出源 |
-| `1` | 任一组失败、触发保护或目录操作失败 |
-| `2` | 参数错误 |
-| `130` | Ctrl-C 中断 |
+- Edit [the script](auto-trackers-fetcher.py), not the generated lists. `STABLE_URLS` is shared; `BEST_TRACKER_URLS` and `ALL_TRACKER_URLS` define the groups. The [project glossary](GLOSSARY.md) is in Chinese.
+- Run [offline tests](test_auto_trackers.py) with `python -m unittest -v test_auto_trackers`. Files are written only inside temporary directories.
+- The [workflow](.github/workflows/update-trackers.yml) is scheduled at the top of each hour UTC. You can also select **Actions → Auto Update Trackers → Run workflow**. Only successful runs with changed lists create a commit.
 
-## 开发与定时更新
-
-- [脚本](auto-trackers-fetcher.py) 中的 `STABLE_URLS` 是两组共用的源，`BEST_TRACKER_URLS` 和 `ALL_TRACKER_URLS` 定义各组。术语见 [GLOSSARY.md](GLOSSARY.md)。
-- [离线回归测试](test_auto_trackers.py)：`python -m unittest -v test_auto_trackers`。网络请求由测试替代，文件操作使用临时目录。
-- [GitHub Actions](.github/workflows/update-trackers.yml) 按 UTC 每小时整点调度，也可在 **Actions → Auto Update Trackers → Run workflow** 手动触发。只有脚本成功且列表发生变化才提交。请修改源配置而非手动维护生成文件。
-
-## 💻 推荐开源下载软件
-
-为了获得最佳的下载体验，建议配合以下优秀的开源 BT 客户端使用本项目提供的 Tracker 列表：
-
-| 软件名称 | 平台 | 特点 | 开源地址 |
-| :--- | :--- | :--- | :--- |
-| **qBittorrent-EE** | Windows/macOS/Linux | **强烈推荐**。增强版支持自动屏蔽吸血客户端，内置 Tracker 自动更新。 | [GitHub](https://github.com/c0re100/qBittorrent-Enhanced-Edition) |
-| **qBittorrent** | Windows/macOS/Linux | 全球最流行的开源 BT 客户端，功能全面且稳定。 | [GitHub](https://github.com/qbittorrent/qBittorrent) |
-| **LibreTorrent** | **Android** | **移动端首选**。完全开源、零广告、功能强大的安卓下载器。 | [GitHub](https://github.com/proninyaroslav/libretorrent) |
-| **Motrix** | Windows/macOS/Linux | 极简高颜值，支持 BT、磁力、HTTP、FTP 等全能下载。 | [GitHub](https://github.com/agalwood/Motrix) |
-| **Transmission** | macOS/Linux/Docker | 极度轻量，资源占用极低，适合 NAS 或服务器使用。 | [GitHub](https://github.com/transmission/transmission) |
-
-## 📄 开源协议
-本项目基于 [MIT License](LICENSE) 协议开源。
-
-## 💬 补充说明
-* 本项目使用 **Gemini** 辅助创作。
-* 仅供技术交流与学习使用，不进行任何商业用途。
+[MIT License](LICENSE). Created with assistance from Gemini for learning and technical exchange.

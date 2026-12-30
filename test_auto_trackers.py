@@ -5,8 +5,10 @@
 import importlib.util
 import io
 import os
+import re
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
 _SPEC = importlib.util.spec_from_file_location(
@@ -26,6 +28,55 @@ def tracker(url):
 
 def trackers(*urls):
     return {tracker(url) for url in urls}
+
+
+class LanguageTest(unittest.TestCase):
+    def test_help_respects_explicit_language_even_after_help_flag(self):
+        with mock.patch.dict(os.environ, {"LC_ALL": "zh_CN.UTF-8"}):
+            for args, label in ((["--lang", "en"], "Options"), (["--lang=es"], "Opciones"),
+                                (["--lang", "ja"], "オプション"), ([], "选项")):
+                with self.subTest(args=args), redirect_stdout(io.StringIO()) as out, self.assertRaises(SystemExit) as exit:
+                    tf.main(["--help", *args])
+                self.assertEqual(exit.exception.code, 0)
+                self.assertIn(label, out.getvalue())
+                self.assertIn("--lang", out.getvalue())
+
+    def test_region_and_fallback_do_not_leak_between_runs(self):
+        for locale, label in (("ja_JP.UTF-8", "ミラー"), ("es-MX", "Réplica"),
+                              ("zh_CN", "备用"), ("fr_FR.UTF-8", "Mirror")):
+            with mock.patch.dict(os.environ, {"LC_ALL": locale}), redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(tf.main(["--group", "best", "--list-sources"]), 0)
+                self.assertIn(label + ": https://cdn.jsdelivr.net/", out.getvalue())
+
+    def test_invalid_arguments_are_actionable_in_selected_language(self):
+        for args, hint in ((["--lang", "de"], "en, zh, es, ja"),
+                           (["--lang", "es", "--group", "none"], "Elige entre"),
+                           (["--lang", "ja", "--max-workers", "x"], "整数"),
+                           (["--lang", "zh", "--max-workers", "0"], "整数")):
+            with redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as exit:
+                tf.main(args)
+            self.assertEqual(exit.exception.code, 2)
+            self.assertIn(hint, err.getvalue())
+
+    @mock.patch.object(tf.urllib3.PoolManager, "request", side_effect=lambda *a, **kw: response())
+    def test_translated_worker_logs_do_not_change_tracker_files(self, request):
+        for lang, fetched, saved in (("en", "Fetched", "Saved"), ("zh", "拉取成功", "写入"),
+                                     ("es", "Descarga completada", "Archivo guardado"), ("ja", "取得完了", "保存")):
+            with tempfile.TemporaryDirectory() as dest, self.assertLogs(tf.logger) as logs:
+                self.assertEqual(tf.main(["--lang", lang, "--no-validate", "--output-dir", dest]), 0)
+                self.assertIn(fetched, "\n".join(logs.output))
+                self.assertIn(saved, "\n".join(logs.output))
+                for name in ("tracker.txt", "all_trackers.txt"):
+                    with open(os.path.join(dest, name), "rb") as f:
+                        self.assertEqual(f.read(), b"udp://a.example:80/announce\n")
+
+    def test_localized_messages_preserve_format_arguments(self):
+        for key, translations in tf.MESSAGES.items():
+            with self.subTest(key=key):
+                self.assertEqual(len(translations), len(tf.LANGUAGES))
+                formats = [re.findall(r"%[.0-9]*[sdf%]", text) for text in translations]
+                for fmt in formats[1:]:
+                    self.assertEqual(fmt, formats[0])
 
 
 class ParseTest(unittest.TestCase):
@@ -169,6 +220,7 @@ class PlanTest(unittest.TestCase):
 
     OLD = trackers(*["udp://t%d:1/announce" % i for i in range(20)])
 
+    @mock.patch.object(tf, "_language", tf.LANGUAGES.index("zh"))
     def test_every_write_decision_without_io(self):
         cases = [
             # 场景, raw, valid, old, dry_run, 期望 write, 期望 ok, 日志里该有的字样

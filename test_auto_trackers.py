@@ -1,15 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""auto-trackers-fetcher.py 的回归测试：python -m unittest -v test_auto_trackers
-
-测试都落在接口上：
-- 纯函数（parse_tracker / 质检策略 / plan_update）：直接断言，不联网、不碰磁盘、不记日志；
-- 本轮资源（RunResources）：喂一个假的计算函数，验证缓存命中与「一轮一实例」；
-- 文件读写（read_old_trackers / save_trackers）：临时目录即替身；
-- 组流水线（process_tracker_group）：注入拉取/质检，验证「不写就真的没动旧文件」与写失败。
-"""
+"""离线回归测试：python -m unittest -v test_auto_trackers。"""
 
 import importlib.util
+import io
 import os
 import tempfile
 import unittest
@@ -43,8 +37,18 @@ class ParseTest(unittest.TestCase):
 
     def test_rejects_untrackable_input(self):
         for bad in ("ftp://x.com/a", "tracker.example.com:6969/announce", "", "   ", "http://",
-                    "wss://tracker.openwebtorrent.com:443/announce"):
+                    "wss://tracker.openwebtorrent.com:443/announce", "udp://example.com/announce",
+                    "https://a.b:65536/announce", "http://a.b:bad/announce", "udp://a.b:0/announce",
+                    "http://user:pw@a.b/announce", "http://a.b/announce?passkey=secret",
+                    "http://a.b/secret/announce", "http://a.b/announce#fragment", "http://a.\tb/announce",
+                    "http://localhost/announce", "http://127.1/announce", "http://0x7f000001/announce",
+                    "http://10.1.1.1/announce", "http://224.0.0.1/announce", "http://[::1]/announce",
+                    "http://[::ffff:127.0.0.1]/announce", "http://[fe80::1%25eth0]/announce"):
             self.assertIsNone(tf.parse_tracker(bad), bad)
+
+    def test_public_ipv6_and_php_endpoint(self):
+        self.assertEqual(tracker("https://[2606:4700:4700::1111]:443/announce.php").host,
+                         "2606:4700:4700::1111")
 
     def test_skips_comments_and_dedupes(self):
         text = "# comment\n\nudp://A.B:1/announce\nudp://a.b:1/announce/\nftp://x/y\n"
@@ -54,97 +58,110 @@ class ParseTest(unittest.TestCase):
 class PolicyTest(unittest.TestCase):
     """质检判定是纯规则：不联网、不睡、不发请求。"""
 
-    @staticmethod
-    def _error(status):
-        """造一个带 response 的 RequestException；status=None 表示网络错。"""
-        error = tf.requests.RequestException("boom")
-        error.response = None if status is None else mock.Mock(status_code=status)
-        return error
-
-    def test_retryable_only_for_transient_failures(self):
-        self.assertTrue(tf.retryable(self._error(None)))  # 网络错
-        self.assertTrue(tf.retryable(self._error(500)))
-        self.assertTrue(tf.retryable(self._error(503)))
-        self.assertTrue(tf.retryable(self._error(429)))
-        self.assertFalse(tf.retryable(self._error(404)))  # 永久错误，重试只是白等
-        self.assertFalse(tf.retryable(self._error(400)))
-
     def test_retry_delay_is_exponential_with_jitter(self):
         self.assertTrue(2.0 <= tf.retry_delay(1) < 3.0)
         self.assertTrue(4.0 <= tf.retry_delay(2) < 5.0)
 
     def test_verdict_for_status(self):
-        self.assertEqual(tf.verdict_for(None), tf.Verdict(False, True, "连接失败/超时"))
-        self.assertFalse(tf.verdict_for(404).valid)
-        self.assertFalse(tf.verdict_for(500).valid)
-        self.assertTrue(tf.verdict_for(400).valid)  # 400 说明服务器活着
-        self.assertTrue(tf.verdict_for(200).valid)
+        for status in (None, 301, 404, 410, 429, 500):
+            self.assertFalse(tf.verdict_for(status), status)
+        for status in (200, 204, 400, 403):
+            self.assertTrue(tf.verdict_for(status), status)
 
 
-class ResourcesTest(unittest.TestCase):
-    """RunResources：一轮一个实例，实例之间互不串味。"""
+def response(status=200, data=b"udp://a.example:80/announce\n", headers=None):
+    return tf.urllib3.HTTPResponse(body=io.BytesIO(data), status=status,
+                                  headers=headers, preload_content=False)
 
-    def test_verdict_is_computed_once_per_instance(self):
-        calls = []
 
-        def fake(url):
-            calls.append(url)
-            return tf.Verdict(True, True, "存活")
+class FetchTest(unittest.TestCase):
+    def test_raw_success_does_not_request_mirror(self):
+        pool = mock.Mock()
+        pool.request.side_effect = [response()]
+        url = "https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_best.txt"
+        self.assertEqual(tf.fetch_trackers_from_url(url, pool), trackers("udp://a.example:80/announce"))
+        self.assertEqual(pool.request.call_args.args[1], url)
 
-        resources = tf.RunResources()
-        first = resources.verdict("http://a.example/announce", fake)
-        second = resources.verdict("http://a.example/announce", fake)
-        self.assertEqual(calls, ["http://a.example/announce"])
-        self.assertEqual(first, second)
+    @mock.patch.object(tf.time, "sleep")
+    def test_raw_failure_uses_matching_mirror_without_waiting(self, sleep):
+        for name, failure in (("best", ConnectionResetError(10054, "reset")),
+                              ("all", response(503)), ("best", response(data=b"not a feed"))):
+            with self.subTest(name=name, failure=failure):
+                raw = "https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_%s.txt" % name
+                cdn = "https://cdn.jsdelivr.net/gh/ngosang/trackerslist@master/trackers_%s.txt" % name
+                pool = mock.Mock()
+                pool.request.side_effect = [failure, response()]
+                self.assertEqual(tf.fetch_trackers_from_url(raw, pool), trackers("udp://a.example:80/announce"))
+                self.assertEqual([call.args[1] for call in pool.request.call_args_list], [raw, cdn])
+        sleep.assert_not_called()
 
-    def test_fresh_instance_recomputes(self):
-        calls = []
+    @mock.patch.object(tf.time, "sleep")
+    def test_mirror_shares_attempt_limit_and_rejects_invalid_content(self, sleep):
+        raw = "https://raw.githubusercontent.com/ngosang/trackerslist/master/trackers_all.txt"
+        pool = mock.Mock()
+        pool.request.side_effect = [response(502), response(429), response(503)]
+        self.assertEqual(tf.fetch_trackers_from_url(raw, pool), set())
+        sleep.assert_called_once()
+        pool.request.side_effect = [response(404), response(data=b"udp://a.example:80/announce\n\xff")]
+        self.assertEqual(tf.fetch_trackers_from_url(raw, pool), set())
 
-        def fake(url):
-            calls.append(url)
-            return tf.Verdict(True, True, "存活")
+    @mock.patch.object(tf.time, "sleep")
+    def test_transient_errors_retry_but_redirects_and_404_do_not(self, sleep):
+        pool = mock.Mock()
+        pool.request.side_effect = [response(429), response(503), response(), response(302), response(404)]
+        url = "https://feed.example/list"
+        self.assertEqual(tf.fetch_trackers_from_url(url, pool), trackers("udp://a.example:80/announce"))
+        self.assertEqual(tf.fetch_trackers_from_url(url, pool), set())
+        self.assertEqual(tf.fetch_trackers_from_url(url, pool), set())
+        self.assertEqual(sleep.call_count, 2)
 
-        tf.RunResources().verdict("http://a.example/announce", fake)
-        tf.RunResources().verdict("http://a.example/announce", fake)
-        self.assertEqual(len(calls), 2)
+    def test_bad_or_oversized_feed_cannot_publish_partial_results(self):
+        pool = mock.Mock()
+        prefix = b"udp://a.example:80/announce\n"
+        many = b"".join(b"udp://t%d.example:80/announce\n" % n for n in range(1025))
+        for bad in (response(data=prefix + b"\xff"), response(data=many),
+                    response(data=prefix + b" " * tf.MAX_SOURCE_BYTES),
+                    response(headers={"Content-Encoding": "gzip"})):
+            pool.request.return_value = bad
+            self.assertEqual(tf.fetch_trackers_from_url("https://feed.example/list", pool), set())
 
-    def test_failed_fetch_is_not_cached(self):
-        calls = []
-
-        def fake(url):
-            calls.append(url)
-            return trackers("udp://a.b:1/announce") if len(calls) > 1 else set()
-
-        resources = tf.RunResources()
-        self.assertEqual(resources.fetch("http://src", fake), set())
-        self.assertEqual(resources.fetch("http://src", fake), trackers("udp://a.b:1/announce"))
-        self.assertEqual(calls, ["http://src", "http://src"])
-
-    def test_resolved_is_cached(self):
-        calls = []
-
-        def fake(hostname):
-            calls.append(hostname)
-            return (True, "1.2.3.4")
-
-        resources = tf.RunResources()
-        self.assertEqual(resources.resolved("a.example", fake), (True, "1.2.3.4"))
-        self.assertEqual(resources.resolved("a.example", fake), (True, "1.2.3.4"))
-        self.assertEqual(calls, ["a.example"])
+    @mock.patch.object(tf.urllib3.PoolManager, "request")
+    def test_shared_source_is_one_snapshot_per_run(self, request):
+        groups = [tf.TrackerGroup(name, ["https://feed.example/list"], name) for name in ("A", "B")]
+        request.side_effect = [response(), response(data=b"udp://b.example:80/announce\n")]
+        for host in ("a", "b"):
+            expected = trackers("udp://%s.example:80/announce" % host)
+            self.assertEqual(tf.fetch_all_trackers(groups), {"A": expected, "B": expected})
 
 
 class VerdictTest(unittest.TestCase):
-    def test_udp_passes_on_dns_alone_and_says_so(self):
-        with mock.patch.object(tf, "resolve_global", return_value=(True, "1.2.3.4")):
-            udp = tf.validate_tracker_url(tracker("udp://b.example:1/announce"), tf.RunResources())
-        self.assertTrue(udp.valid)
-        self.assertFalse(udp.probed)  # 「未探测 N 条」靠这个事实算，不靠日志文案
+    @mock.patch.object(tf.socket, "getaddrinfo")
+    def test_mixed_dns_never_connects_or_publishes_udp(self, dns):
+        dns.return_value = [(2, 1, 6, "", (ip, 0)) for ip in ("1.1.1.1", "192.168.0.1")]
+        entries = trackers("udp://a.example:80/announce", "http://a.example/announce")
+        with mock.patch.object(tf.urllib3.HTTPConnectionPool, "request") as request:
+            self.assertEqual(tf.filter_valid_trackers(entries), set())
+            request.assert_not_called()
+        self.assertEqual(dns.call_count, 1)
 
-    def test_http_dead_tracker_is_filtered(self):
-        with mock.patch.object(tf, "resolve_global", return_value=(True, "1.2.3.4")), \
-                mock.patch.object(tf, "probe_http_tracker", return_value=404):
-            verdict = tf.validate_tracker_url(tracker("http://b.example/announce"), tf.RunResources())
-        self.assertFalse(verdict.valid)
+    @mock.patch.object(tf.socket, "getaddrinfo", return_value=[(2, 1, 6, "", ("198.18.1.105", 0))])
+    def test_proxy_address_is_filtered_and_explained(self, dns):
+        with self.assertLogs(tf.logger, level="DEBUG") as logs:
+            self.assertFalse(tf.filter_valid_trackers(trackers("udp://a.example:80/announce")))
+        self.assertIn("198.18.1.105", "\n".join(logs.output))
+        self.assertIn("Fake-IP", "\n".join(logs.output))
+
+    @mock.patch.object(tf.socket, "getaddrinfo", return_value=[(2, 1, 6, "", ("1.1.1.1", 0))])
+    def test_https_pins_public_ip_and_keeps_tls_identity_without_following_redirects(self, dns):
+        udp = "udp://a.example:80/announce"
+        entries = trackers(udp, "https://a.example:8443/announce")
+        with mock.patch.object(tf.urllib3.HTTPSConnectionPool, "urlopen", autospec=True,
+                               return_value=response(302, headers={"Location": "http://localhost/"})) as send:
+            self.assertEqual(tf.filter_valid_trackers(entries), trackers(udp))
+        pool = send.call_args.args[0]
+        self.assertEqual((pool.host, pool.port, pool.assert_hostname), ("1.1.1.1", 8443, "a.example"))
+        self.assertEqual(send.call_args.kwargs["headers"]["Host"], "a.example:8443")
+        self.assertFalse(send.call_args.kwargs["redirect"])
 
 
 class PlanTest(unittest.TestCase):
@@ -206,35 +223,66 @@ class GroupTest(unittest.TestCase):
     def _old_lines(self):
         return "".join(line + "\n" for line in self.old)
 
-    def _run(self, fetch, validate=False, check=None, path=None):
-        kwargs = {"validate": validate, "fetch": fetch}
-        if check is not None:
-            kwargs["check"] = check
-        return tf.process_tracker_group("T", ["http://src"], path or self.path, tf.RunResources(), **kwargs)
-
     def test_empty_fetch_keeps_old_file(self):
-        self.assertFalse(tf.process_tracker_group("T", [], self.path, tf.RunResources()))
+        self.assertFalse(tf.process_tracker_group("T", self.path, set(), set()))
         self.assertEqual(self._content(), self._old_lines())
 
     def test_big_drop_keeps_old_file(self):
-        self.assertFalse(self._run(lambda urls, resources: trackers(*self.old[:5])))
+        keep = trackers(*self.old[:5])
+        self.assertFalse(tf.process_tracker_group("T", self.path, keep, keep))
         self.assertEqual(self._content(), self._old_lines())
 
     def test_all_invalid_keeps_old_file(self):
-        self.assertFalse(self._run(lambda urls, resources: trackers("udp://new:1/announce"),
-                                   validate=True,
-                                   check=lambda trackers_, resources, max_workers: set()))
+        self.assertFalse(tf.process_tracker_group("T", self.path, trackers(*self.old), set()))
         self.assertEqual(self._content(), self._old_lines())
+
+    def test_unreadable_old_file_is_not_treated_as_empty(self):
+        with open(self.path, "wb") as f:
+            f.write(b"\xff")
+        entries = trackers(*self.old)
+        self.assertFalse(tf.process_tracker_group("T", self.path, entries, entries))
+        with open(self.path, "rb") as f:
+            self.assertEqual(f.read(), b"\xff")
 
     def test_small_drop_is_written(self):
         keep = trackers(*self.old[1:])
-        self.assertTrue(self._run(lambda urls, resources: keep))
+        self.assertTrue(tf.process_tracker_group("T", self.path, keep, keep))
         self.assertEqual(self._content(), "\n".join(sorted(t.url for t in keep)) + "\n")
 
     def test_write_failure_is_reported(self):
         missing = os.path.join(self.dir, "no-such-dir", "trackers.txt")
-        self.assertFalse(self._run(lambda urls, resources: trackers("udp://new:1/announce"), path=missing))
-        self.assertFalse(os.path.exists(os.path.dirname(missing)))  # 原子写不留残骸
+        entries = trackers("udp://new:1/announce")
+        self.assertFalse(tf.process_tracker_group("T", missing, entries, entries))
+        self.assertFalse(os.path.exists(os.path.dirname(missing)))
+
+    @mock.patch.object(tf.socket, "getaddrinfo", return_value=[(2, 1, 6, "", ("1.1.1.1", 0))])
+    def test_combined_validation_keeps_group_membership(self, dns):
+        groups = [tf.TrackerGroup("BEST", ["https://example.org/best"], "best.txt"),
+                  tf.TrackerGroup("ALL", ["https://example.org/all"], "all.txt")]
+
+        def feed(method, url, **kwargs):
+            port = 80 if url.endswith("best") else 81
+            return response(data=b"udp://a.example:%d/announce\nhttp://a.example/announce\n" % port)
+
+        with mock.patch.object(tf, "GROUPS", groups), \
+                mock.patch.object(tf.urllib3.PoolManager, "request", side_effect=feed), \
+                mock.patch.object(tf.urllib3.HTTPConnectionPool, "request", return_value=response()) as probe:
+            self.assertEqual(tf.main(["--output-dir", self.dir]), 0)
+        self.assertEqual(dns.call_count, 1)
+        self.assertEqual(probe.call_count, 1)
+        for filename, port in (("best.txt", 80), ("all.txt", 81)):
+            self.assertEqual(tf.read_old_trackers(os.path.join(self.dir, filename)),
+                             trackers("udp://a.example:%d/announce" % port, "http://a.example/announce"))
+
+    @mock.patch.object(tf.urllib3.PoolManager, "request", side_effect=lambda *args, **kwargs: response())
+    def test_group_selection_and_dry_run_do_not_touch_other_files(self, request):
+        dest = os.path.join(self.dir, "lists")
+        args = ["--group", "best", "--output-dir", dest, "--no-validate"]
+        self.assertEqual(tf.main(args + ["--dry-run"]), 0)
+        self.assertFalse(os.path.exists(dest))
+        self.assertEqual(tf.main(args), 0)
+        self.assertEqual(os.listdir(dest), ["tracker.txt"])
+        self.assertEqual(tf.read_old_trackers(os.path.join(dest, "tracker.txt")), trackers("udp://a.example:80/announce"))
 
 
 if __name__ == "__main__":

@@ -22,7 +22,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          pip install requests # 步骤3：安装你的脚本需要的库
+          python -m pip install -r requirements.txt
 
       - name: Run Fetcher
         run: |

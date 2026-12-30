@@ -13,7 +13,6 @@ http://t.overflow.biz:6969/announce
 http://torrentsmd.com:8080/announce
 http://tr.nyacat.pw:80/announce
 http://tracker.23794.top:6969/announce
-http://tracker.2550505.my:80/announce
 http://tracker.dler.com:6969/announce
 http://tracker.dler.org:6969/announce
 http://tracker.edkj.club:6969/announce
@@ -45,7 +44,6 @@ https://tracker.pmman.tech:443/announce
 https://tracker.qingwapt.org:443/announce
 https://tracker.vectahosting.eu:443/announce
 https://tracker.yume-hatsuyuki.moe:443/announce
-https://tracker.zhuqiy.com:443/announce
 udp://52.58.128.163:6969/announce
 udp://93.158.213.92:6969/announce
 udp://[2a03:7220:8083:cd00::1]:451/announce
@@ -104,6 +102,7 @@ udp://tracker.filemail.com:6969/announce
 udp://tracker.fnix.net:6969/announce
 udp://tracker.gmi.gd:6969/announce
 udp://tracker.ilibr.org:6969/announce
+udp://tracker.iperson.xyz:6969/announce
 udp://tracker.ixuexi.click:6969/announce
 udp://tracker.kagami.blog:810/announce
 udp://tracker.nyaa.net:6969/announce

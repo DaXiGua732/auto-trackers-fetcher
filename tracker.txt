@@ -1,4 +1,5 @@
 http://1337.abcvg.info:80/announce
+http://6ahddutb1ucc3cp.ru:6969/announce
 http://bigfangroup.org:80/announce.php
 http://bt1.archive.org:6969/announce
 http://bt2.archive.org:6969/announce

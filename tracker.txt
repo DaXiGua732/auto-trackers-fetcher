@@ -1,11 +1,11 @@
 http://1337.abcvg.info:80/announce
-http://6ahddutb1ucc3cp.ru:6969/announce
 http://bigfangroup.org:80/announce.php
 http://bt1.archive.org:6969/announce
 http://bt2.archive.org:6969/announce
 http://jpopsuki.eu:7531/announce
 http://nyaa.tracker.wf:7777/announce
 http://static.nyap2p.com:8080/announce
+http://t.overflow.biz:6969/announce
 http://torrentsmd.com:8080/announce
 http://tr.nyacat.pw:80/announce
 http://tracker.23794.top:6969/announce

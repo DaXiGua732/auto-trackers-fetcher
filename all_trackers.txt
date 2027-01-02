@@ -4,6 +4,7 @@ http://207.241.226.111:6969/announce
 http://207.241.231.226:6969/announce
 http://211.75.205.188:80/announce
 http://211.75.210.221:80/announce
+http://6ahddutb1ucc3cp.ru:6969/announce
 http://bigfangroup.org:80/announce.php
 http://bt1.archive.org:6969/announce
 http://bt2.archive.org:6969/announce
@@ -71,6 +72,7 @@ udp://discover.curiousfacts.blog:6969/announce
 udp://evan.im:6969/announce
 udp://exodus.desync.com:6969/announce
 udp://explodie.org:6969/announce
+udp://hidden.torrentonline.cc:42069/announce
 udp://ipv4announce.sktorrent.eu:6969/announce
 udp://kolankoalastree.newtrackon.co.nz:1337/announce
 udp://mail.segso.net:6969/announce
@@ -98,7 +100,6 @@ udp://t2.itrus.su:1212/announce
 udp://tr3.ysagin.top:2715/announce
 udp://tr4ck3r.duckdns.org:6969/announce
 udp://tracker-udp.gbitt.info:80/announce
-udp://tracker.23794.top:6969/announce
 udp://tracker.2550505.my:6969/announce
 udp://tracker.auctor.tv:6969/announce
 udp://tracker.bittor.pw:1337/announce
